@@ -1,0 +1,13 @@
+[workspace]
+resolver = "2"
+members = [
+    "rate-limiter-adapter",
+    "providers/omlx",
+]
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
