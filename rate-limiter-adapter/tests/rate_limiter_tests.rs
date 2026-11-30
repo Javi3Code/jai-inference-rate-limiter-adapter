@@ -9,7 +9,6 @@ fn basic_acquire_and_drop() {
     let config = Config::builder()
         .max_concurrent(2)
         .slot_ttl(Duration::from_secs(30))
-        .reclaim_interval(Duration::from_secs(10))
         .build();
     let rl = RateLimiter::new(config);
 
@@ -26,7 +25,6 @@ fn concurrent_acquires() {
     let config = Config::builder()
         .max_concurrent(3)
         .slot_ttl(Duration::from_secs(30))
-        .reclaim_interval(Duration::from_secs(10))
         .build();
     let rl = Arc::new(RateLimiter::new(config));
     
@@ -57,7 +55,6 @@ fn reclaim_and_reuse() {
     let config = Config::builder()
         .max_concurrent(2)
         .slot_ttl(Duration::from_millis(50))
-        .reclaim_interval(Duration::from_millis(20))
         .build();
     let rl = RateLimiter::new(config);
 
@@ -78,7 +75,6 @@ fn concurrent_threads_wait_for_slot() {
     let config = Config::builder()
         .max_concurrent(1)
         .slot_ttl(Duration::from_secs(30))
-        .reclaim_interval(Duration::from_secs(10))
         .build();
     let rl = Arc::new(RateLimiter::new(config));
     
@@ -99,6 +95,56 @@ fn concurrent_threads_wait_for_slot() {
     for handle in handles {
         handle.join().expect("thread should not panic");
     }
+}
+
+#[test]
+fn free_slot_expiry_does_not_grow_pool() {
+    let config = Config::builder()
+        .max_concurrent(3)
+        .slot_ttl(Duration::from_millis(50))
+        .build();
+    let rl = RateLimiter::new(config);
+
+    // Idle pool: free slots are never zombies, nothing to reclaim
+    std::thread::sleep(Duration::from_millis(120));
+    assert_eq!(rl.reclaim(), 0, "free slots must not be reclaimed as zombies");
+
+    // The pool must still offer exactly max_concurrent slots
+    let _a = rl.acquire().expect("slot 1");
+    let _b = rl.acquire().expect("slot 2");
+    let _c = rl.acquire().expect("slot 3");
+    assert!(rl.try_acquire().is_none(), "pool must never exceed max_concurrent");
+}
+
+#[test]
+fn reclaim_bounded_and_late_drop_safe() {
+    let config = Config::builder()
+        .max_concurrent(2)
+        .slot_ttl(Duration::from_millis(50))
+        .build();
+    let rl = RateLimiter::new(config);
+
+    let zombie1 = rl.acquire().expect("slot 1");
+    let zombie2 = rl.acquire().expect("slot 2");
+    assert!(rl.try_acquire().is_none());
+
+    // Hold past TTL: both become zombies
+    std::thread::sleep(Duration::from_millis(120));
+    assert_eq!(rl.reclaim(), 2, "both held-past-TTL slots are zombies");
+
+    // Capacity is available again, but still bounded to max_concurrent
+    let s3 = rl.try_acquire().expect("reclaimed capacity");
+    let s4 = rl.try_acquire().expect("second reclaimed capacity");
+    assert!(rl.try_acquire().is_none(), "pool must never exceed max_concurrent");
+
+    // A late drop of an already-reclaimed zombie must not resurrect capacity
+    drop(zombie1);
+    drop(zombie2);
+    assert!(rl.try_acquire().is_none(), "late zombie drop must not add capacity");
+
+    drop(s4);
+    assert!(rl.try_acquire().is_some(), "live slot drop frees capacity");
+    drop(s3);
 }
 
 #[test]

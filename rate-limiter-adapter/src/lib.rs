@@ -2,8 +2,8 @@
 //!
 //! A lightweight, provider-agnostic rate limiter for AI inference endpoints.
 //! Acquire a **Slot**, hold it while making a request, and drop it when done.
-//! Slots that are never dropped are reclaimed after a configurable TTL so the
-//! pool never starves.
+//! Leases held past their TTL are reclaimed lazily on acquire, so the pool
+//! never starves and never exceeds `max_concurrent`.
 //!
 //! # Architecture
 //!
@@ -32,25 +32,28 @@
 //! drop(slot); // returns the slot to the pool
 //! ```
 
-mod reclaim;
 mod semaphore;
-mod wait_queue;
+mod window;
 
-use std::sync::Arc;
 use std::time::Duration;
 
 pub use semaphore::Slot;
-pub use wait_queue::{NoWaitQueue, WaitQueue};
+
+/// Default length of the requests-per-minute window.
+const DEFAULT_RATE_WINDOW: Duration = Duration::from_secs(60);
 
 /// Configuration for the rate limiter.
 #[derive(Debug, Clone)]
 pub struct Config {
     /// Maximum concurrent slots allowed.
     pub max_concurrent: usize,
-    /// How long a slot lives before it's reclaimed (even if not dropped).
+    /// How long a lease may be held before it's reclaimed (even if not dropped).
     pub slot_ttl: Duration,
-    /// How often the reclaim thread runs.
-    pub reclaim_interval: Duration,
+    /// Maximum requests admitted per rate window (exact sliding window).
+    /// `None` disables request-rate limiting (concurrency only).
+    pub max_requests_per_minute: Option<usize>,
+    /// Length of the request-rate window. Defaults to one minute.
+    pub rate_window: Duration,
 }
 
 impl Config {
@@ -64,8 +67,9 @@ impl Default for Config {
     fn default() -> Self {
         Self {
             max_concurrent: 5,
-            slot_ttl: Duration::from_secs(10),    // max 10s — zombie slots recover fast
-            reclaim_interval: Duration::from_secs(3), // reclaim every 3s
+            slot_ttl: Duration::from_secs(10),
+            max_requests_per_minute: None,
+            rate_window: DEFAULT_RATE_WINDOW,
         }
     }
 }
@@ -75,7 +79,8 @@ impl Default for Config {
 pub struct Builder {
     max_concurrent: usize,
     slot_ttl: Duration,
-    reclaim_interval: Duration,
+    max_requests_per_minute: Option<usize>,
+    rate_window: Duration,
 }
 
 impl Builder {
@@ -89,15 +94,22 @@ impl Builder {
         self
     }
 
-    /// TTL per slot before forced reclamation.
+    /// TTL per lease before forced reclamation.
     pub fn slot_ttl(mut self, value: Duration) -> Self {
         self.slot_ttl = value;
         self
     }
 
-    /// Reclaim thread interval.
-    pub fn reclaim_interval(mut self, value: Duration) -> Self {
-        self.reclaim_interval = value;
+    /// Maximum requests per rate window (sliding). Disables RPM limiting
+    /// when unset.
+    pub fn max_requests_per_minute(mut self, value: usize) -> Self {
+        self.max_requests_per_minute = Some(value);
+        self
+    }
+
+    /// Length of the request-rate window (default: one minute).
+    pub fn rate_window(mut self, value: Duration) -> Self {
+        self.rate_window = value;
         self
     }
 
@@ -106,7 +118,8 @@ impl Builder {
         Config {
             max_concurrent: self.max_concurrent,
             slot_ttl: self.slot_ttl,
-            reclaim_interval: self.reclaim_interval,
+            max_requests_per_minute: self.max_requests_per_minute,
+            rate_window: self.rate_window,
         }
     }
 }
@@ -116,7 +129,8 @@ impl Default for Builder {
         Self {
             max_concurrent: 5,
             slot_ttl: Duration::from_secs(10),
-            reclaim_interval: Duration::from_secs(3),
+            max_requests_per_minute: None,
+            rate_window: DEFAULT_RATE_WINDOW,
         }
     }
 }
@@ -133,25 +147,23 @@ impl std::fmt::Display for ExhaustedError {
 
 impl std::error::Error for ExhaustedError {}
 
-/// A rate limiter with bounded concurrency and TTL reclamation.
+/// A rate limiter with bounded concurrency and lazy TTL reclamation.
 ///
 /// Thread-safe: it can be cloned (each clone shares the same internal state)
 /// and passed across threads.
 #[derive(Clone)]
 pub struct RateLimiter {
     semaphore: semaphore::Semaphore,
-    _handle: Arc<reclaim::ReclaimHandle>,
 }
 
 impl RateLimiter {
     /// Create a new rate limiter with the given configuration.
     pub fn new(config: Config) -> Self {
-        let semaphore = semaphore::Semaphore::new(config.max_concurrent, config.slot_ttl);
-        let (_thread, handle) = reclaim::ReclaimThread::new(semaphore.clone(), config.reclaim_interval);
-        _thread.spawn();
+        let rpm = config
+            .max_requests_per_minute
+            .map(|limit| window::SlidingWindow::new(limit, config.rate_window));
         Self {
-            semaphore,
-            _handle: Arc::new(handle),
+            semaphore: semaphore::Semaphore::new(config.max_concurrent, config.slot_ttl, rpm),
         }
     }
 
@@ -170,7 +182,7 @@ impl RateLimiter {
         self.semaphore.reclaim_expired()
     }
 
-    /// Count expired slots without reclaiming.
+    /// Count expired leases without reclaiming.
     pub fn count_expired(&self) -> usize {
         self.semaphore.count_expired()
     }

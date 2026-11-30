@@ -18,7 +18,6 @@ impl OmlxProvider {
         let rl_config = Config::builder()
             .max_concurrent(config.max_concurrent)
             .slot_ttl(config.slot_ttl)
-            .reclaim_interval(config.reclaim_interval)
             .build();
         Self {
             config,

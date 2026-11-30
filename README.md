@@ -1,24 +1,29 @@
 # jai-inference-rate-limiter-adapter
 
-Concurrency adapter for AI inference providers with TTL-based slot reclamation.
+Concurrency + requests-per-minute (RPM) adapter for AI inference providers,
+with TTL-based slot reclamation.
 
 ## Architecture
 
 ```
 rate-limiter-adapter (core)
-  ├── semaphore.rs      — slot pool with Condvar + TTL tracking
-  ├── reclaim.rs        — background thread that recycles zombie slots
-  └── wait_queue.rs     — pluggable wait queue (Condvar, SQLite, etc.)
+  ├── semaphore.rs      — bounded slot pool (Condvar) with lease TTL
+  └── window.rs         — exact sliding-window RPM limiter
 
 providers/
-  └── omlx/             — OMLX inference provider plugin
+  ├── omlx/             — OMLX inference provider plugin (local HTTP)
+  └── nan/              — Nan (nan.builders) provider plugin (HTTPS, RPM-aware)
 ```
 
 ## Core features
 
-- **Slot-based concurrency control** — bounded number of concurrent requests
-- **TTL reclamation** — zombie slots (never dropped) are automatically reclaimed
-- **All slots tracked** — reclaim can find expired slots even when they're in circulation
+- **Slot-based concurrency control** — bounded number of concurrent requests;
+  the pool never grows beyond `max_concurrent`
+- **TTL reclamation** — leases held past their TTL are zombies, reclaimed
+  lazily on acquire (no background thread); a late `drop` of a reclaimed
+  zombie is a no-op
+- **RPM limiting** — optional exact sliding window (`max_requests_per_minute`)
+  composed with concurrency: a request needs both free capacity and rate budget
 - **Zero external dependencies** — pure `std::sync` + `std::time`
 - **Provider-agnostic** — any AI provider can plug in
 
@@ -30,14 +35,14 @@ use jai_inference_rate_limiter_adapter::{Config, RateLimiter};
 let config = Config::builder()
     .max_concurrent(5)
     .slot_ttl(Duration::from_secs(300))
-    .reclaim_interval(Duration::from_secs(60))
+    .max_requests_per_minute(60)   // optional; omit to disable RPM
     .build();
 let rl = RateLimiter::new(config);
 
-// Blocks until a slot is available
+// Blocks until capacity AND rate budget are available
 let slot = rl.acquire().expect("rate limited");
 // … do inference request …
-drop(slot); // returns slot to pool
+drop(slot); // returns the slot to the pool
 ```
 
 ## OMLX Provider Plugin
@@ -53,9 +58,22 @@ let provider = OmlxProvider::new(config);
 let response = provider.chat("model-id", "your prompt").expect("chat failed");
 ```
 
+## Nan Provider Plugin
+
+```rust
+use jai_inference_nan_provider::{NanConfig, NanProvider};
+
+let config = NanConfig::builder()
+    .api_key(&api_key)
+    .max_concurrent(3)
+    .max_requests_per_minute(60)
+    .build();
+let provider = NanProvider::new(config);
+let response = provider.chat("model-id", "your prompt").expect("chat failed");
+```
+
 ## Future providers
 
-- `nan` — Jai Nan inference provider
 - `pi-extension` — native Gentle-Shell / Pi extension
 
 ## License

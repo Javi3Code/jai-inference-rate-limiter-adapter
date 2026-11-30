@@ -10,13 +10,11 @@ use std::time::{Duration, Instant};
 
 const DEFAULT_MAX_CONCURRENT: usize = 5;
 const DEFAULT_SLOT_TTL: Duration = Duration::from_secs(10);
-const DEFAULT_RECLAIM_INTERVAL: Duration = Duration::from_secs(5);
 
 fn make_config(max: usize) -> Config {
     Config::builder()
         .max_concurrent(max)
         .slot_ttl(DEFAULT_SLOT_TTL)
-        .reclaim_interval(DEFAULT_RECLAIM_INTERVAL)
         .build()
 }
 
@@ -118,7 +116,7 @@ fn benchmark_shared_pool_20_clones() {
 
     let start = Instant::now();
 
-    let handles: Vec<_> = clones.into_iter().enumerate().map(|(i, rl)| {
+    let handles: Vec<_> = clones.into_iter().map(|rl| {
         let barrier = Arc::clone(&barrier);
         let success = Arc::clone(&success);
         std::thread::spawn(move || {
@@ -189,7 +187,6 @@ fn benchmark_reclaim_in_rust_is_noop() {
     let config = Config::builder()
         .max_concurrent(2)
         .slot_ttl(Duration::from_secs(1))
-        .reclaim_interval(Duration::from_millis(100))
         .build();
     let rl = RateLimiter::new(config);
 
@@ -215,7 +212,6 @@ fn benchmark_reclaim_speed_under_pressure() {
     let config = Config::builder()
         .max_concurrent(100)
         .slot_ttl(Duration::from_secs(7))
-        .reclaim_interval(Duration::from_secs(3))
         .build();
     let rl = RateLimiter::new(config);
 
@@ -224,7 +220,7 @@ fn benchmark_reclaim_speed_under_pressure() {
     drop(slots);
 
     let start = Instant::now();
-    let reclaimed = rl.reclaim();
+    let _reclaimed = rl.reclaim();
     let elapsed = start.elapsed();
 
     println!("Reclaim 100 slots in {}μs", elapsed.as_micros());
@@ -236,7 +232,6 @@ fn benchmark_ttl_short_does_not_cause_starvation() {
     let config = Config::builder()
         .max_concurrent(3)
         .slot_ttl(Duration::from_secs(7))  // user-requested max
-        .reclaim_interval(Duration::from_secs(3))
         .build();
     let rl = Arc::new(RateLimiter::new(config));
 

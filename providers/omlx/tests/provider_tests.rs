@@ -28,7 +28,6 @@ fn builder_custom_values() {
         .api_key("sk-test")
         .max_concurrent(10)
         .slot_ttl(Duration::from_secs(60))
-        .reclaim_interval(Duration::from_secs(15))
         .build();
     assert_eq!(config.base_url, "http://localhost:9000/v1");
     assert_eq!(config.api_key, Some("sk-test".to_string()));

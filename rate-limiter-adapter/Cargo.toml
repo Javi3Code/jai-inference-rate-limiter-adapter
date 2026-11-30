@@ -2,15 +2,8 @@
 name = "jai-inference-rate-limiter-adapter"
 version = "0.1.0"
 edition = "2021"
-rust-version = "1.74"
-description = "Thread-safe concurrency adapter for inference providers — slot-based with TTL reclamation"
+rust-version = "1.70"
+description = "Thread-safe concurrency and RPM rate limiting adapter for inference providers — slot-based with TTL reclamation"
 license = "MIT"
 
 [dependencies]
-
-[profile.release]
-opt-level = "z"
-lto = true
-codegen-units = 1
-panic = "abort"
-strip = true
