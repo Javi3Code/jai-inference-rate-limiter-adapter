@@ -1,0 +1,52 @@
+# omlx proxy rate limiting via adapter
+
+Wire the rate-limiter adapter into the real omlx-client proxy (`serve`), and
+retire our thin `providers/omlx` duplicate now that the real client consumes
+the adapter directly.
+
+## Specs
+
+- S1: «aunque quedara como esta ahora, estoy seguro que internamente necesita el proxy que ya existe e hicimos» — omlx-client's `serve` proxy needs the adapter's concurrency + RPM control
+- S2: user authorization (ask_user_question): «Sí, wire completo» — path dependency + RateLimiter in serve with config in env.json layers
+- S3: user authorization: «Retirarlo» — remove providers/omlx from our workspace once the real client uses the adapter
+- S4: established pattern: work on branch feat, squash to main at the end (our repo)
+
+## Tasks
+
+- T1, S1–S2, inline (omlx repo, branch feat/rate-limited-proxy): RED tests
+  for limits resolution (env > env.json `limits` object > defaults) and for
+  the serve 503 path when the limiter never admits; then wire: path dep on
+  the adapter, `Limits` in config.rs layered like the rest, `RateLimiter`
+  acquired after request-body read and before upstream open (lease RAII
+  through forwarding, `/healthz` unthrottled, blocking acquire = backpressure,
+  503 only for degenerate config). slot_ttl default 600s = READ_TIMEOUT so a
+  live generation never becomes a zombie. Commit: rate-limited proxy.
+- T2, S3, inline (our repo, branch feat): remove `providers/omlx` from
+  workspace and README (omlx-client is the omlx consumer now; nan is the
+  reference plugin). Commit: retire thin omlx plugin.
+- T3, S1–S4: full verification both repos (our suite + omlx-client tests),
+  squash our feat → main. omlx repo stays on its feature branch (user's call
+  to merge; their feat/proxy-auto-compact is also unmerged).
+
+## Log
+
+- L1 (user, verbatim): «no hablaba del rate limitre corem si no de la impl de
+  omlx, porque ya tenemos dir organizado para omlx, pero aunque quedara como
+  esta ahora, estoy seguro que internamente necesita el proxy que ya existe
+  e hicimos»
+- L2 (user, authorizations): wire completo del adapter en omlx-client con
+  config en env.json; retirar providers/omlx.
+- L3 (evidence): omlx repo = /Users/javitxy/workspaces/ai_suite/local_llm/
+  scripts/omlx_provider, branch feat/proxy-auto-compact @ 9fd0282 (serve.rs
+  is a thread-per-connection forwarding proxy, no limits today; config.rs
+  layers env > env.json > server settings). Path dep from there:
+  ../../../nan/jai-inference-rate-limiter-adapter/rate-limiter-adapter.
+- L4 (evidence, T1): omlx repo branch feat/rate-limited-proxy: wire commit
+  3845db7 (config Limits + serve lease gate, verified 40/40 in isolated
+  worktree). A concurrent live session in that repo collided with this work:
+  its commit 68e5283 was orphaned by a reset and restored byte-identical as
+  04b5c0a; its in-flight serve.rs edits transiently dropped the wire (live
+  tree has it back, 11 refs). History left untouched from here — that
+  session owns the live tree.
+- L5 (delivery, T2+T3): providers/omlx retired from our workspace (README
+  points at omlx-client as the OMLX consumer); squash-merged feat into main.

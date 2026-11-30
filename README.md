@@ -10,9 +10,10 @@ rate-limiter-adapter (core)
   ├── semaphore.rs      — bounded slot pool (Condvar) with lease TTL
   └── window.rs         — exact sliding-window RPM limiter
 
-providers/
-  ├── omlx/             — OMLX inference provider plugin (local HTTP)
-  └── nan/              — Nan (nan.builders) provider plugin (HTTPS, RPM-aware)
+consumers/
+  ├── omlx-client       — the real OMLX CLI + proxy (local_llm/scripts/omlx_provider);
+  │                       its `serve` proxy enforces these limits via a path dependency
+  └── nan/              — Nan (nan.builders) provider plugin (HTTPS, RPM-aware), in-tree
 ```
 
 ## Core features
@@ -45,18 +46,12 @@ let slot = rl.acquire().expect("rate limited");
 drop(slot); // returns the slot to the pool
 ```
 
-## OMLX Provider Plugin
+## OMLX consumer
 
-```rust
-use jai_inference_omlx_provider::{OmlxConfig, OmlxProvider};
-
-let config = OmlxConfig::builder()
-    .base_url("http://127.0.0.1:8000/v1")
-    .max_concurrent(3)
-    .build();
-let provider = OmlxProvider::new(config);
-let response = provider.chat("model-id", "your prompt").expect("chat failed");
-```
+The OMLX side is `omlx-client` (in `local_llm/scripts/omlx_provider`): its
+`serve` proxy wires this adapter in front of the OMLX server — concurrency
+and RPM are enforced per forwarded request. Limits resolve from
+`OMLX_LIMITS_JSON`, the config file's `limits` object, or defaults.
 
 ## Nan Provider Plugin
 
