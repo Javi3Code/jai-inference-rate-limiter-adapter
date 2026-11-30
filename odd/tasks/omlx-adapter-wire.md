@@ -68,3 +68,6 @@ the adapter directly.
   the verifier's regression test; scratch /tmp/verify-nan.t4Cbzj removed.
   All other verdicts PASS (validate_api_key coverage, test quality,
   no regressions).
+- L9 (final): consolidated hardening candidate on main (63a3293) APPROVED
+  by lineage review-193043039f059acb, authority burned, zero findings.
+  Feature omlx-adapter-wire closed: our repo main @ 63a3293.
