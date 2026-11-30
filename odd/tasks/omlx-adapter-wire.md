@@ -50,3 +50,10 @@ the adapter directly.
   session owns the live tree.
 - L5 (delivery, T2+T3): providers/omlx retired from our workspace (README
   points at omlx-client as the OMLX consumer); squash-merged feat into main.
+- L6 (evidence, final-state review): lineage review-c6caeaf655d14912
+  APPROVED (risk + readability over 9cc6c27..main), authority burned.
+  Advisories logged as later work: R1-001/R2-001 Debug derive on api_key
+  (nan config.rs), R1-002 unsanitized Authorization header via format!
+  (nan provider.rs:83, CRLF hardening), R1-003/R2-003 undocumented 600s
+  timeout_global (provider.rs:38), R2-002 O(N) deadline scan doc
+  (semaphore.rs:188).
