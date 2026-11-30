@@ -57,3 +57,14 @@ the adapter directly.
   (nan provider.rs:83, CRLF hardening), R1-003/R2-003 undocumented 600s
   timeout_global (provider.rs:38), R2-002 O(N) deadline scan doc
   (semaphore.rs:188).
+- L7 (evidence, hardening review): commit 342c305 (api_key Debug redaction
+  + control-character key validation) APPROVED, lineage
+  review-03cb0ae12a0340b3, authority burned. Advisory R3-001: validation
+  allows non-ASCII bytes (0x80-0xFF) in the key — RFC-strict header
+  tokenization could reject them; follow-up if the upstream enforces it.
+- L8 (evidence, verifier round 2): PARTIAL FAIL caught a real leak —
+  NanConfigBuilder still derived Debug with the raw api_key (the public
+  builder path). Fixed with the same hand-implemented redacting Debug +
+  the verifier's regression test; scratch /tmp/verify-nan.t4Cbzj removed.
+  All other verdicts PASS (validate_api_key coverage, test quality,
+  no regressions).

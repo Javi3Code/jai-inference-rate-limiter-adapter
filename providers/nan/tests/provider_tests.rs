@@ -70,3 +70,39 @@ fn error_path_releases_slot_for_reacquire() {
     );
     assert_eq!(provider.count_expired(), 0, "no zombie leases left behind");
 }
+
+#[test]
+fn debug_impl_redacts_the_api_key() {
+    let config = NanConfig::builder().api_key("sk-super-secret-value").build();
+    let rendered = format!("{config:?}");
+    assert!(!rendered.contains("sk-super-secret-value"), "Debug must not leak the key: {rendered}");
+    assert!(rendered.contains("redacted"), "Debug should say the key is redacted: {rendered}");
+}
+
+#[test]
+fn api_key_with_control_characters_is_rejected() {
+    // A key containing CR/LF must be refused before any header is built —
+    // never smuggled into the Authorization line.
+    for bad in ["sk-with\nnewline", "sk-with\rreturn", "sk-with\x00nul"] {
+        let config = NanConfig::builder()
+            .api_key(bad)
+            .base_url("https://127.0.0.1:1/v1") // unroutable: proof we fail before connecting
+            .build();
+        let provider = NanProvider::new(config);
+        let err = provider.chat("m", "hi").expect_err("bad key must be rejected");
+        assert!(
+            err.to_ascii_lowercase().contains("api key"),
+            "error must name the api key, got: {err}"
+        );
+    }
+}
+
+#[test]
+fn builder_debug_also_redacts_the_api_key() {
+    let b = NanConfig::builder().api_key("sk-super-secret-value");
+    let rendered = format!("{b:?}");
+    assert!(
+        !rendered.contains("sk-super-secret-value"),
+        "Builder Debug must not leak the key: {rendered}"
+    );
+}

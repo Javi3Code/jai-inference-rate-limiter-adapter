@@ -63,6 +63,8 @@ impl NanProvider {
     /// Issue the HTTP call. The lease is held for the whole call — its TTL
     /// is the zombie recovery bound.
     fn chat_unlocked(&self, model: &str, prompt: &str) -> Result<String, String> {
+        validate_api_key(&self.config.api_key)?;
+
         let body = json!({
             "model": model,
             "messages": [{ "role": "user", "content": prompt }],
@@ -106,4 +108,18 @@ impl NanProvider {
     pub fn reclaim(&self) -> usize {
         self.rate_limiter.reclaim()
     }
+}
+
+/// Reject API keys containing control characters before any header is
+/// built: a `\\r` or `\\n` would otherwise risk header injection in the
+/// Authorization line, and other control bytes can only be a mistake.
+/// An empty key is allowed here (the server decides whether it 401s).
+fn validate_api_key(key: &str) -> Result<(), String> {
+    if key.bytes().any(|b| b < 0x20 || b == 0x7f) {
+        return Err(format!(
+            "invalid api key: control characters are not allowed (len {})",
+            key.len()
+        ));
+    }
+    Ok(())
 }
