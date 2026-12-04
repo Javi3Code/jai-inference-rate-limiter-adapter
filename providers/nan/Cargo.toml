@@ -4,6 +4,7 @@ version = "0.1.0"
 edition = "2021"
 rust-version = "1.70"
 description = "Nan (nan.builders) inference provider plugin for the jai rate limiter adapter"
+license = "MIT"
 
 [dependencies]
 jai-inference-rate-limiter-adapter = { path = "../../rate-limiter-adapter" }

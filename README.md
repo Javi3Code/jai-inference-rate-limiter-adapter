@@ -11,7 +11,7 @@ rate-limiter-adapter (core)
   └── window.rs         — exact sliding-window RPM limiter
 
 consumers/
-  ├── omlx-client       — the real OMLX CLI + proxy (local_llm/scripts/omlx_provider);
+  ├── omlx-client       — the real OMLX CLI + proxy (separate repo, via path dep);
   │                       its `serve` proxy enforces these limits via a path dependency
   └── nan/              — Nan (nan.builders) provider plugin (HTTPS, RPM-aware), in-tree
 ```

@@ -36,11 +36,10 @@ the adapter directly.
   e hicimos»
 - L2 (user, authorizations): wire completo del adapter en omlx-client con
   config en env.json; retirar providers/omlx.
-- L3 (evidence): omlx repo = /Users/javitxy/workspaces/ai_suite/local_llm/
-  scripts/omlx_provider, branch feat/proxy-auto-compact @ 9fd0282 (serve.rs
-  is a thread-per-connection forwarding proxy, no limits today; config.rs
-  layers env > env.json > server settings). Path dep from there:
-  ../../../nan/jai-inference-rate-limiter-adapter/rate-limiter-adapter.
+- L3 (evidence): omlx repo = <omlx repo>/scripts/omlx_provider, branch
+  feat/proxy-auto-compact @ 9fd0282 (serve.rs is a thread-per-connection
+  forwarding proxy, no limits today; config.rs layers env > env.json >
+  server settings). Path dep from there: <this repo>/rate-limiter-adapter.
 - L4 (evidence, T1): omlx repo branch feat/rate-limited-proxy: wire commit
   3845db7 (config Limits + serve lease gate, verified 40/40 in isolated
   worktree). A concurrent live session in that repo collided with this work:
